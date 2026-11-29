@@ -258,7 +258,7 @@ function speedFactor(speed){ return window.__fast ? 0 : ({langsam:1.6, normal:1,
 
 /* ===================== Steine & Reihen ===================== */
 const COL_NAME=['Schwarz','Rot','Blau','Grün'];
-const DEFAULTS={ name:'Du', opponents:3, difficulty:'mittel', speed:'normal', minOpen:30, rounds:3, manip:true };
+const DEFAULTS={ name:'Du', opponents:3, difficulty:'mittel', speed:'normal', minOpen:30, rounds:3, manip:true, openSame:true, drawPlay:true };
 let S=Object.assign({}, DEFAULTS, fetchStore('stein.settings')||{});
 let G=null, aiToken=0;
 const UI={ preview:false, sel:new Set(), drag:null, justDragged:false, fresh:new Set(), sortMode:'col', bad:new Set() };
@@ -352,6 +352,13 @@ function groupIsNew(g){ const ps=playedSet(); return g.tiles.length>0 && g.tiles
 /* Steine verschieben (Mensch) */
 function moveTiles(ids, target){
   if(G.phase!=='play') return 'Die Runde ist vorbei.';
+  // Wer genug für das Rauskommen liegen hat und an den Tisch geht, kommt automatisch raus
+  if(!G.turn.startedOpened && S.openSame && openReady()){
+    const ps0=playedSet();
+    const tg0 = target.kind==='group' ? G.groups.find(g=>g.id===target.gid) : null;
+    const touches = (tg0 && !groupIsNew(tg0)) || ids.some(id=>{ const f=findTile(id); return f && f.where==='group' && !ps0.has(id); });
+    if(touches) confirmOpening();
+  }
   const p=cur(), ps=playedSet();
   const items=ids.map(findTile).filter(Boolean);
   if(!items.length) return null;
@@ -395,11 +402,27 @@ function turnChanged(){ return G.turn.played.length>0 || JSON.stringify(G.groups
 function newGroupsValue(){
   return G.groups.filter(groupIsNew).reduce((a,g)=>{ const r=analyzeGroup(g.tiles); return a+(r?r.value:0); },0);
 }
+function openReady(){
+  if(!G || !G.turn || G.turn.startedOpened || !G.turn.played.length) return false;
+  if(G.groups.some(g=>!analyzeGroup(g.tiles))) return false;
+  return newGroupsValue()>=S.minOpen;
+}
+function confirmOpening(){
+  const p=cur();
+  if(!openReady()) return false;
+  G.groups.forEach(g=>{ const r=analyzeGroup(g.tiles); if(r) g.tiles=r.tiles; });
+  p.opened=true;
+  G.turn.openTiles=[...(G.turn.openTiles||[]), ...G.turn.played];
+  G.turn.startedOpened=true; G.turn.didOpen=true; G.turn.played=[];
+  G.turn.snapGroups=JSON.parse(JSON.stringify(G.groups)); G.turn.snapRack=JSON.parse(JSON.stringify(p.rack));
+  if(p.human) toast('Du bist draußen! Jetzt darfst du sofort anlegen'+(S.manip?' und umbauen':'')+'.');
+  return true;
+}
 function validateTurn(){
-  if(!G.turn.played.length) return 'Lege mindestens einen eigenen Stein – oder zieh einen Stein.';
+  if(!G.turn.played.length && !G.turn.drew && !G.turn.didOpen) return 'Lege mindestens einen eigenen Stein – oder zieh einen Stein.';
   const bad=G.groups.filter(g=>!analyzeGroup(g.tiles));
   if(bad.length){ UI.bad=new Set(bad.map(g=>g.id)); return `${bad.length===1?'Eine Reihe ist':bad.length+' Reihen sind'} noch nicht gültig (rot markiert). Jede Reihe braucht mindestens 3 Steine: gleiche Zahl in verschiedenen Farben oder eine Zahlenfolge in einer Farbe.`; }
-  if(!G.turn.startedOpened){
+  if(!G.turn.startedOpened && G.turn.played.length){
     const v=newGroupsValue();
     if(v<S.minOpen) return `Zum Rauskommen brauchst du ${S.minOpen} Punkte aus eigenen Steinen – du hast ${v}.`;
   }
@@ -407,27 +430,31 @@ function validateTurn(){
 }
 function commitTurn(){
   const p=cur();
-  p.opened=true;
+  const placed=[...(G.turn.openTiles||[]), ...G.turn.played];
   G.groups.forEach(g=>{ const r=analyzeGroup(g.tiles); if(r) g.tiles=r.tiles; });
-  UI.fresh=new Set(G.turn.played);
-  p.last=`legt ${G.turn.played.length} ${G.turn.played.length===1?'Stein':'Steine'}`;
+  UI.fresh=new Set(placed);
+  if(placed.length){ p.opened=true; p.last=`${G.turn.drew?'zieht und ':''}legt ${placed.length} ${placed.length===1?'Stein':'Steine'}`; }
+  else if(G.turn.drew) p.last='zieht einen Stein';
   G.passStreak=0;
   if(!p.rack.length){ endRound(G.cur); return; }
   nextTurn();
 }
 function drawTile(){
   const p=cur();
-  if(turnChanged()) resetTurn();
-  if(G.pool.length){
-    const t=G.pool.pop(); p.rack.push(t); p.last='zieht einen Stein';
-    if(p.human) UI.newId=t.id;
-    G.passStreak=0;
-  } else {
+  if(!G.pool.length){                       // Beutel leer: passen
+    if(turnChanged()) resetTurn();
     p.last='passt'; G.passStreak++;
-    if(G.passStreak>=N()){ endRound(null); return; }
+    if(G.passStreak>=N()){ endRound(null); return null; }
+    UI.fresh=new Set(); nextTurn(); return null;
   }
-  UI.fresh=new Set();
-  nextTurn();
+  if(G.turn.drew) return 'Du hast in diesem Zug schon einen Stein gezogen.';
+  if(!S.drawPlay && turnChanged()) resetTurn();
+  const t=G.pool.pop(); p.rack.push(t); p.last='zieht einen Stein';
+  G.turn.drew=true; G.turn.snapRack.push(JSON.parse(JSON.stringify(t)));
+  if(p.human) UI.newId=t.id;
+  if(!S.drawPlay){ G.passStreak=0; UI.fresh=new Set(); nextTurn(); return null; }
+  if(p.human) toast('Gezogen – du kannst den neuen Stein gleich verwenden. Danach „Zug beenden“.');
+  return null;
 }
 const rackValue=r=>r.reduce((a,t)=>a+tileVal(t),0);
 function endRound(winner){
@@ -591,19 +618,33 @@ function aiPlan(p){
 async function runAI(token){
   const p=cur(), pi=G.cur, sp=speedFactor(S.speed);
   const alive=()=>token===aiToken && G.phase==='play' && G.cur===pi;
-  try{
-    await sleep(sp?900*sp:0); if(!alive()) return;
-    let plan=null;
-    if(!(S.difficulty==='leicht' && Math.random()<0.15)) plan=aiPlan(p);
-    if(plan){
+  const tryPlay=()=>{
+    let any=false;
+    for(let pass=0; pass<2; pass++){
+      if(S.difficulty==='leicht' && Math.random()<0.15) break;
+      const wasOpen=p.opened, plan=aiPlan(p);
+      if(!plan) break;
       const before=new Set(p.rack.map(t=>t.id));
       const placed=plan.groups.flat().filter(t=>before.has(t.id));
       G.groups=plan.groups.map(tiles=>({id:++G.gseq, tiles}));
-      p.rack=plan.rack;
-      G.turn.played=placed.map(t=>t.id);
-      commitTurn();
-    } else drawTile();
-  }catch(e){ console.error(e); if(alive()){ resetTurn(); drawTile(); } }
+      p.rack=plan.rack; G.turn.played.push(...placed.map(t=>t.id)); any=true;
+      if(!wasOpen){ p.opened=true; if(S.openSame && p.rack.length) continue; }
+      break;
+    }
+    return any;
+  };
+  try{
+    await sleep(sp?900*sp:0); if(!alive()) return;
+    if(!tryPlay()){
+      if(!G.pool.length){ drawTile(); return; }
+      const t=G.pool.pop(); p.rack.push(t); G.turn.drew=true; p.last='zieht einen Stein';
+      if(S.drawPlay){ render(); await sleep(sp?700*sp:0); if(!alive()) return; tryPlay(); }
+    }
+    commitTurn();
+  }catch(e){
+    console.error(e);
+    if(alive()){ resetTurn(); if(G.pool.length && !G.turn.drew){ p.rack.push(G.pool.pop()); G.turn.drew=true; } commitTurn(); }
+  }
 }
 
 /* ===================== Eingaben ===================== */
@@ -615,7 +656,7 @@ function selectable(id){
   if(me.rack.some(t=>t.id===id)) return true;
   if(!myTurn()) return false;
   if(G.turn.played.includes(id)) return true;
-  return G.turn.startedOpened && S.manip;
+  return (G.turn.startedOpened || (S.openSame && openReady())) && S.manip;
 }
 function tapTile(id){
   if(!selectable(id)){ if(myTurn()) toast(G.turn.startedOpened?'Umbauen ist ausgeschaltet.':'Vor dem Rauskommen kannst du keine Steine vom Tisch nehmen.', true); return; }
@@ -696,7 +737,8 @@ $('#mebar').addEventListener('click', e=>{
   if(b.dataset.sort){ UI.sortMode=b.dataset.sort; sortRack(G.players[0].rack, UI.sortMode); saveGame(); render(); return; }
   const a=b.dataset.act;
   if(a==='done') act(()=>{ const e=validateTurn(); if(e) return e; commitTurn(); return null; });
-  if(a==='draw') act(()=>{ drawTile(); return null; });
+  if(a==='draw') act(()=>drawTile());
+  if(a==='open') act(()=>confirmOpening() ? null : 'Für das Rauskommen fehlen noch Punkte, oder eine Reihe ist ungültig.');
   if(a==='reset') act(()=>{ resetTurn(); return null; });
   if(a==='back') act(()=>moveTiles([...UI.sel].filter(id=>G.turn.played.includes(id) && !G.players[0].rack.some(t=>t.id===id)), {kind:'rack'}));
   if(a==='hint') hint();
@@ -736,11 +778,12 @@ function renderOpponents(){
 }
 function renderBoard(){
   const ps=G.turn?playedSet():new Set(), mine=myTurn(), selOn=mine && UI.sel.size>0;
-  const canTable = mine && G.turn.startedOpened && S.manip;
+  const ready = mine && S.openSame && openReady();
+  const canTable = mine && (G.turn.startedOpened || ready) && S.manip;
   let html=G.groups.map(g=>{
     const r=analyzeGroup(g.tiles), tiles=r?r.tiles:g.tiles;
     const isNew=groupIsNew(g), bad=UI.bad.has(g.id) || (mine && !r && g.tiles.some(t=>ps.has(t.id)));
-    const allowAdd = selOn && (G.turn.startedOpened || isNew);
+    const allowAdd = selOn && (G.turn.startedOpened || isNew || ready);
     return `<div class="grp ${mine&&isNew?'mine':''} ${bad?'bad':''}" data-gid="${g.id}">${tiles.map(t=>{
       const locked = !(ps.has(t.id) || canTable);
       return tileHTML(t, `${UI.sel.has(t.id)?'sel':''} ${UI.fresh.has(t.id)?'fresh':''} ${locked&&mine?'locked':''}`);
@@ -755,9 +798,10 @@ function renderStatus(){
   else if(G.cur!==0) msg=`<b>${esc(cur().name)}</b> ist am Zug …`;
   else if(!G.turn.startedOpened){
     const v=newGroupsValue();
-    msg='Komm raus: Lege eigene Reihen mit zusammen mindestens '+S.minOpen+' Punkten – oder zieh einen Stein.';
+    if(S.openSame && openReady()) msg='Genug zum Rauskommen! Tippe auf <b>Rauskommen</b> und leg gleich weiter an – oder beende den Zug.';
+    else msg=(G.turn.drew?'Du hast gezogen. ':'')+'Komm raus: Lege eigene Reihen mit zusammen mindestens '+S.minOpen+' Punkten'+(G.turn.drew?' – oder beende den Zug.':' – oder zieh einen Stein.');
     extra=`<span class="pill ${v>=S.minOpen?'ok':''}">Rauskommen ${v} / ${S.minOpen}</span>`;
-  } else msg='Lege Steine an, bilde neue Reihen oder bau den Tisch um. Dann „Zug beenden“.';
+  } else msg=(G.turn.drew?'Du hast gezogen. ':'')+'Lege Steine an, bilde neue Reihen'+(S.manip?' oder bau den Tisch um':'')+'. Dann „Zug beenden“.';
   extra+=`<span class="pill">Beutel: ${G.pool.length}</span>`;
   $('#status').innerHTML=`<span class="msg">${msg}</span>${extra}`;
 }
@@ -772,8 +816,9 @@ function renderMeBar(){
     ${backable?'<button class="btn subtle" type="button" data-act="back">Zurück auf die Bank</button>':''}
     ${changed?'<button class="btn subtle" type="button" data-act="reset">Zurücksetzen</button>':''}
     <button class="btn subtle" type="button" data-act="hint" ${mine?'':'disabled'}>Tipp</button>
-    <button class="btn" type="button" data-act="draw" ${mine?'':'disabled'}>${G.pool.length?(changed?'Zurück & ziehen':'Stein ziehen'):'Passen'}</button>
-    <button class="btn primary" type="button" data-act="done" ${mine&&G.turn.played.length?'':'disabled'}>Zug beenden</button>`;
+    ${mine && S.openSame && openReady() ? '<button class="btn primary" type="button" data-act="open">Rauskommen</button>' : ''}
+    <button class="btn" type="button" data-act="draw" ${mine && !(G.pool.length && G.turn.drew)?'':'disabled'}>${!G.pool.length?'Passen':G.turn.drew?'Gezogen':(changed && !S.drawPlay?'Zurück & ziehen':'Stein ziehen')}</button>
+    <button class="btn primary" type="button" data-act="done" ${mine&&(G.turn.played.length||G.turn.drew||G.turn.didOpen)?'':'disabled'}>Zug beenden</button>`;
 }
 function renderRack(){
   const me=G.players[0];
@@ -811,6 +856,8 @@ function showStart(){
     <div class="grid2">
       ${selectField('o-minOpen','Rauskommen mit mindestens', [[20,'20 Punkten'],[30,'30 Punkten'],[40,'40 Punkten'],[50,'50 Punkten']], S.minOpen)}
       ${optRow('o-manip', S.manip, 'Tisch umbauen erlaubt', 'Nach dem Rauskommen darfst du liegende Reihen teilen, Steine verschieben und neu kombinieren – am Ende muss alles gültig sein.')}
+      ${optRow('o-openSame', S.openSame, 'Nach dem Rauskommen sofort weiterlegen', 'Im selben Zug, in dem du rauskommst, darfst du schon anlegen und umbauen. Aus: erst ab dem nächsten Zug.')}
+      ${optRow('o-drawPlay', S.drawPlay, 'Gezogenen Stein sofort verwenden', 'Nach dem Ziehen geht dein Zug weiter: Du kannst den neuen Stein gleich legen und beendest dann den Zug. Aus: Ziehen beendet den Zug.')}
     </div>
     <div class="actions">${saved?'<button class="btn subtle" type="button" data-m="resume">Weiterspielen</button>':''}<button class="btn primary" type="button" data-m="start">${saved?'Neues Spiel':'Spiel starten'}</button></div>`);
 }
@@ -818,7 +865,7 @@ function readOptions(){
   const v=id=>document.getElementById(id); if(!v('o-name')) return;
   S.name=v('o-name').value.trim()||'Du';
   S.opponents=+segVal('o-opponents'); S.difficulty=segVal('o-difficulty'); S.speed=segVal('o-speed');
-  S.rounds=+v('o-rounds').value; S.minOpen=+v('o-minOpen').value; S.manip=v('o-manip').checked;
+  S.rounds=+v('o-rounds').value; S.minOpen=+v('o-minOpen').value; S.manip=v('o-manip').checked; S.openSame=v('o-openSame').checked; S.drawPlay=v('o-drawPlay').checked;
   store('stein.settings', S);
 }
 function resumeGame(){
@@ -832,8 +879,8 @@ function showRules(){
     <li><b>Steine</b>: die Zahlen 1 bis 13 in vier Farben, jede zweimal, dazu 2 Joker – 106 Steine. Jeder bekommt 14, der Rest liegt verdeckt im Beutel.</li>
     <li><b>Reihen</b>: mindestens 3 Steine – entweder die <b>gleiche Zahl in verschiedenen Farben</b> (3 oder 4 Steine) oder eine <b>Zahlenfolge in einer Farbe</b> (z. B. 4-5-6-7). Nach der 13 geht es nicht weiter mit der 1.</li>
     <li><b>Joker</b> ersetzen jeden Stein. Auf der Bank kostet ein Joker am Ende 30 Punkte.</li>
-    <li><b>Rauskommen</b>: Beim ersten Auslegen brauchst du eigene neue Reihen mit zusammen mindestens ${S.minOpen} Punkten. Erst ab deinem nächsten Zug darfst du anlegen${S.manip?' und umbauen':''}.</li>
-    <li><b>Dein Zug</b>: Leg mindestens einen Stein von deiner Bank – oder zieh einen Stein aus dem Beutel. Ziehen beendet den Zug.</li>
+    <li><b>Rauskommen</b>: Beim ersten Auslegen brauchst du eigene neue Reihen mit zusammen mindestens ${S.minOpen} Punkten. ${S.openSame?'Danach darfst du im selben Zug schon anlegen':'Erst ab deinem nächsten Zug darfst du anlegen'}${S.manip?' und umbauen':''}.</li>
+    <li><b>Dein Zug</b>: Leg mindestens einen Stein von deiner Bank – oder zieh einen Stein aus dem Beutel. ${S.drawPlay?'Den gezogenen Stein darfst du sofort mitverwenden, dann tippst du auf „Zug beenden“.':'Ziehen beendet den Zug.'}</li>
     ${S.manip?'<li><b>Umbauen</b>: Reihen teilen, Steine verschieben, Joker austauschen – alles erlaubt. Am Ende deines Zugs muss jede Reihe gültig sein. Steine vom Tisch dürfen nicht auf die Bank.</li>':''}
     <li><b>Ende der Runde</b>: Wer zuerst alle Steine los ist, gewinnt. Alle anderen verlieren den Wert ihrer Steine, der Gewinner bekommt die Summe. Ist der Beutel leer und niemand kann mehr legen, gewinnt der mit dem geringsten Wert auf der Bank.</li>
   </ul>

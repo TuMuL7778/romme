@@ -1,6 +1,6 @@
 // Offline-Cache für eine Spiel-App. VERSION und APP setzt build-ipad.py.
 const VERSION = '20261129-111750';
-const APP = 'stein';
+const APP = 'romme';
 const CACHE = APP + '-' + VERSION;
 const FONTS = 'spiele-fonts';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];

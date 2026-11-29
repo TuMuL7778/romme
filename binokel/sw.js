@@ -1,5 +1,5 @@
 // Offline-Cache für eine Spiel-App. VERSION und APP setzt build-ipad.py.
-const VERSION = '20261129-095646';
+const VERSION = '20261129-111750';
 const APP = 'binokel';
 const CACHE = APP + '-' + VERSION;
 const FONTS = 'spiele-fonts';
