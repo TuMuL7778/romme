@@ -130,6 +130,13 @@ button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--brass);out
 @media (prefers-reduced-motion:reduce){*{animation:none !important;transition:none !important}}
 
 /* Stichspiel-Tisch: Sitzplätze links/oben/rechts, Stich in der Mitte, eigene Hand unten */
+:root{--hw:clamp(46px,min(10vw,12.5vh),104px)}
+.card.wk{aspect-ratio:880/1537;overflow:hidden;background:#f4ecd8}
+.card.wk img{width:100%;height:100%;object-fit:cover;display:block;transform:scale(1.035);pointer-events:none;-webkit-user-drag:none}
+.card.wk .ix{position:absolute;left:4%;top:2.5%;display:none;flex-direction:column;align-items:center;gap:1px;padding:3px 3px 2px;border-radius:6px;background:rgba(255,252,242,.94);box-shadow:0 1px 3px rgba(0,0,0,.3);font-family:var(--font-card);font-weight:700;font-size:calc(var(--w)*.2);line-height:1}
+.card.wk .ix svg{width:calc(var(--w)*.17);height:calc(var(--w)*.17)}
+.hand.tight .card.wk .ix{display:flex}
+.hand{height:calc(var(--hw)*1.75 + var(--hw)*.22 + 6px)}
 #app{grid-template-rows:auto minmax(0,1fr) auto auto}
 #table{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.2fr) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:10px;min-height:0}
 .seat{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--panel-line);border-radius:14px;padding:8px 12px;min-width:0;align-self:center;transition:box-shadow .25s,border-color .25s}
@@ -176,6 +183,7 @@ button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--brass);out
 .scorebox .pill b{color:var(--brass)}
 .bidbox{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center}
 @media (max-width:700px){
+  :root{--hw:clamp(42px,11.5vw,64px)}
   #table{grid-template-columns:1fr 1fr;grid-template-rows:auto auto minmax(0,1fr)}
   .seat.pos-top{grid-column:1 / span 2;grid-row:1}
   .seat.pos-left{grid-column:1;grid-row:2;max-width:none;flex-direction:row}
@@ -284,7 +292,9 @@ const WR = ['A','10','K','O','U','7'];
 const WR_ORDER = {'A':6,'10':5,'K':4,'O':3,'U':2,'7':1};
 const WR_POINTS = {'A':11,'10':10,'K':4,'O':3,'U':2,'7':0};
 const WR_NAME = {'A':'Ass','10':'Zehner','K':'König','O':'Ober','U':'Unter','7':'Siebener'};
-const WS_COL = {E:'#7a4a1c', L:'#2f7d2a', H:'#c41a30', S:'#c48a10'};   // Schriftfarbe der Ecken
+const WS_COL = {E:'#7a4a1c', L:'#2f7d2a', H:'#c41a30', S:'#b07a08'};   // Schriftfarbe der Ecken
+/* Kartenbilder: Württembergisches Bild von C. L. Wüst, Frankfurt – Scan der Bibliothèque nationale de France (Gallica), Wikimedia Commons, CC0 */
+const W_IMG = 'wkarten/';
 
 document.body.insertAdjacentHTML('afterbegin', `<svg width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true"><defs>
   <symbol id="w-H" viewBox="0 0 100 100">
@@ -391,16 +401,16 @@ function wCardSVG(c){
 }
 function wBackSVG(){
   if(wCache.has('back')) return wCache.get('back');
-  const s=`<svg viewBox="0 0 250 350" aria-hidden="true"><rect x="1.5" y="1.5" width="247" height="347" rx="17" fill="#fbf8f0" stroke="#cfc6b3" stroke-width="3"/>
-    <rect x="16" y="16" width="218" height="318" rx="10" fill="url(#wlattice)"/>
-    <rect x="16" y="16" width="218" height="318" rx="10" fill="none" stroke="#c9a24a" stroke-width="3"/>
-    <ellipse cx="125" cy="175" rx="50" ry="64" fill="#0f3a27" stroke="#c9a24a" stroke-width="3"/>
-    <use href="#w-E" x="99" y="149" width="52" height="52"/></svg>`;
+  const s=`<svg viewBox="0 0 250 437" preserveAspectRatio="none" aria-hidden="true"><rect x="1.5" y="1.5" width="247" height="434" rx="17" fill="#f4ecd8" stroke="#cfc6b3" stroke-width="3"/>
+    <rect x="14" y="14" width="222" height="409" rx="10" fill="url(#wlattice)"/>
+    <rect x="14" y="14" width="222" height="409" rx="10" fill="none" stroke="#c9a24a" stroke-width="3"/>
+    <ellipse cx="125" cy="218" rx="54" ry="76" fill="#0f3a27" stroke="#c9a24a" stroke-width="3"/>
+    <use href="#w-E" x="97" y="190" width="56" height="56"/></svg>`;
   wCache.set('back',s); return s;
 }
 function wCardHTML(c, cls='', attrs=''){
-  if(!c) return `<div class="card back ${cls}" ${attrs}>${wBackSVG()}</div>`;
-  return `<div class="card ${cls}" data-id="${c.id}" ${attrs} aria-label="${WS_NAME[c.s]} ${WR_NAME[c.r]}">${wCardSVG(c)}</div>`;
+  if(!c) return `<div class="card wk back ${cls}" ${attrs}>${wBackSVG()}</div>`;
+  return `<div class="card wk ${cls}" data-id="${c.id}" ${attrs} aria-label="${WS_NAME[c.s]} ${WR_NAME[c.r]}"><img src="${W_IMG}${c.s}${c.r}.jpg" alt="" draggable="false" decoding="async"><span class="ix" style="color:${WS_COL[c.s]}">${c.r}<svg viewBox="0 0 100 100"><use href="#w-${c.s}"/></svg></span></div>`;
 }
 function wText(c){ return `<span class="mini"><svg viewBox="0 0 100 100"><use href="#w-${c.s}"/></svg>${c.r}</span>`; }
 function wSuitIcon(s){ return `<span class="mini"><svg viewBox="0 0 100 100"><use href="#w-${s}"/></svg></span>`; }
@@ -798,7 +808,7 @@ function renderSeats(){
   const html=G.players.map((p,i)=>{
     if(i===0) return '';
     const n=p.hand.length, show=Math.min(n,6);
-    const fan=Array.from({length:show},(_,k)=>`<div class="card back" style="left:${k*11}px;transform:rotate(${(k-(show-1)/2)*6}deg);transform-origin:50% 110%">${wBackSVG()}</div>`).join('');
+    const fan=Array.from({length:show},(_,k)=>wCardHTML(null,'',`style="left:${k*11}px;transform:rotate(${(k-(show-1)/2)*6}deg);transform-origin:50% 110%"`)).join('');
     const active=(G.phase==='bid' && G.bid.turn===i) || (G.phase==='play' && G.cur===i && G.trick.length<N()) || ((G.phase==='dabb'||G.phase==='trump') && G.declarer===i);
     let chips='';
     if(M().teams) chips+= sideOf(i)===0 ? '<span class="chip">Partner</span>' : '<span class="chip red">Gegner</span>';
@@ -808,7 +818,7 @@ function renderSeats(){
       <div class="avatar" style="--pc:${p.color}">${esc(p.name[0])}</div>
       <div class="sinfo"><div class="sname">${esc(p.name)} ${chips}</div>
       <div class="ometa">${info}</div>
-      <div class="slast">${p.last||'&nbsp;'}</div></div>
+      <div class="slast">${p.last && p.last!==p.bidState ? p.last : '&nbsp;'}</div></div>
       <div class="fan">${fan}</div></div>`;
   }).join('');
   document.querySelectorAll('#table > .seat').forEach(x=>x.remove());
@@ -875,6 +885,7 @@ function layoutHand(){
   const W=cards[0].getBoundingClientRect().width||80, avail=hand.clientWidth-8, n=cards.length;
   const step=n>1?Math.min(W*.7,(avail-W)/(n-1)):0;
   cards.forEach((c,i)=>{ c.style.marginLeft=i===0?'0':`${step-W}px`; c.style.zIndex=i+1; });
+  hand.classList.toggle('tight', n>1 && step<W*0.8);
 }
 function renderHand(){
   const me=G.players[0];
@@ -904,7 +915,7 @@ function showMelds(){
 function showStart(){
   const saved=G && !UI.preview && G.phase!=='gameOver';
   const demo=[{id:9001,s:'L',r:'O'},{id:9002,s:'S',r:'U'},{id:9003,s:'E',r:'A'},{id:9004,s:'H',r:'10'},{id:9005,s:'H',r:'K'}];
-  const fan=demo.map((c,i)=>`<div class="card" style="transform:rotate(${(i-2)*8}deg) translateY(${Math.abs(i-2)*5}px);margin-left:${i?'-20px':'0'}">${wCardSVG(c)}</div>`).join('');
+  const fan=demo.map((c,i)=>wCardHTML(c,'',`style="--w:58px;transform:rotate(${(i-2)*8}deg) translateY(${Math.abs(i-2)*5}px);margin-left:${i?'-18px':'0'}"`)).join('');
   openModal(`<div class="hero-cards">${fan}</div>
     <h1>Binokel</h1>
     <p class="lede">Reizen, den Dabb aufnehmen, melden und stechen – mit dem württembergischen Blatt. Laub-Ober und Schellen-Unter sind der Binokel.</p>
@@ -955,6 +966,7 @@ function showRules(){
       <li><b>Abrechnung</b>: Schafft der Spieler sein Gebot, bekommt er seine Punkte gutgeschrieben, sonst wird ihm das <b>doppelte Gebot</b> abgezogen. Die Gegner schreiben ihre eigenen Punkte, wenn sie einen Stich haben.${S.rounding?' Gerundet wird auf volle 10.':''}</li>
       ${S.durch?'<li><b>Durch</b>: ohne Trumpf und ohne Meldungen, der Spieler spielt aus und muss alle Stiche machen: +1000, sonst −1000.</li>':''}
       ${md.teams?'<li><b>Kreuzbinokel</b>: Du spielst mit dem Gegenüber zusammen. Punkte der Partner werden addiert, Meldungen zählen nur für Spieler mit eigenem Stich.</li>':''}
+      <li><b>Kartenbilder</b>: Württembergisches Bild von C. L. Wüst, Frankfurt – Scan der Bibliothèque nationale de France (Gallica) über Wikimedia Commons, gemeinfrei (CC0).</li>
       <li>Gewonnen hat, wer am Ende einer Runde ${S.target} Punkte erreicht. Erreichen es mehrere, gewinnt der Spieler der Runde, sonst der mit den meisten Punkten.</li>
     </ul>
     <div class="actions"><button class="btn primary" type="button" data-m="close">Verstanden</button></div></div>`);

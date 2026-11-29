@@ -130,6 +130,13 @@ button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--brass);out
 @media (prefers-reduced-motion:reduce){*{animation:none !important;transition:none !important}}
 
 /* Stichspiel-Tisch: Sitzplätze links/oben/rechts, Stich in der Mitte, eigene Hand unten */
+:root{--hw:clamp(46px,min(10vw,12.5vh),104px)}
+.card.wk{aspect-ratio:880/1537;overflow:hidden;background:#f4ecd8}
+.card.wk img{width:100%;height:100%;object-fit:cover;display:block;transform:scale(1.035);pointer-events:none;-webkit-user-drag:none}
+.card.wk .ix{position:absolute;left:4%;top:2.5%;display:none;flex-direction:column;align-items:center;gap:1px;padding:3px 3px 2px;border-radius:6px;background:rgba(255,252,242,.94);box-shadow:0 1px 3px rgba(0,0,0,.3);font-family:var(--font-card);font-weight:700;font-size:calc(var(--w)*.2);line-height:1}
+.card.wk .ix svg{width:calc(var(--w)*.17);height:calc(var(--w)*.17)}
+.hand.tight .card.wk .ix{display:flex}
+.hand{height:calc(var(--hw)*1.75 + var(--hw)*.22 + 6px)}
 #app{grid-template-rows:auto minmax(0,1fr) auto auto}
 #table{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.2fr) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:10px;min-height:0}
 .seat{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--panel-line);border-radius:14px;padding:8px 12px;min-width:0;align-self:center;transition:box-shadow .25s,border-color .25s}
@@ -176,6 +183,7 @@ button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--brass);out
 .scorebox .pill b{color:var(--brass)}
 .bidbox{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center}
 @media (max-width:700px){
+  :root{--hw:clamp(42px,11.5vw,64px)}
   #table{grid-template-columns:1fr 1fr;grid-template-rows:auto auto minmax(0,1fr)}
   .seat.pos-top{grid-column:1 / span 2;grid-row:1}
   .seat.pos-left{grid-column:1;grid-row:2;max-width:none;flex-direction:row}
@@ -185,7 +193,7 @@ button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--brass);out
 }
 
 #talonbox{left:12px;top:12px}
-#talonbox .stack{position:relative;width:calc(var(--hw)*.62*1.45);height:calc(var(--hw)*.62*1.4)}
+#talonbox .stack{position:relative;width:calc(var(--hw)*.62*2);height:calc(var(--hw)*.62*1.8)}
 #talonbox .stack .ind{position:absolute;left:0;top:50%;transform:translateY(-50%) rotate(90deg);transform-origin:50% 50%}
 #talonbox .stack .back{position:absolute;right:0;top:0}
 #talonbox .count{position:absolute;right:-8px;bottom:-8px;background:var(--felt-deep);border:1px solid var(--panel-line);color:var(--ink);font-size:.72rem;font-weight:700;border-radius:999px;padding:2px 7px;z-index:3}
@@ -283,7 +291,9 @@ const WR = ['A','10','K','O','U','7'];
 const WR_ORDER = {'A':6,'10':5,'K':4,'O':3,'U':2,'7':1};
 const WR_POINTS = {'A':11,'10':10,'K':4,'O':3,'U':2,'7':0};
 const WR_NAME = {'A':'Ass','10':'Zehner','K':'König','O':'Ober','U':'Unter','7':'Siebener'};
-const WS_COL = {E:'#7a4a1c', L:'#2f7d2a', H:'#c41a30', S:'#c48a10'};   // Schriftfarbe der Ecken
+const WS_COL = {E:'#7a4a1c', L:'#2f7d2a', H:'#c41a30', S:'#b07a08'};   // Schriftfarbe der Ecken
+/* Kartenbilder: Württembergisches Bild von C. L. Wüst, Frankfurt – Scan der Bibliothèque nationale de France (Gallica), Wikimedia Commons, CC0 */
+const W_IMG = 'wkarten/';
 
 document.body.insertAdjacentHTML('afterbegin', `<svg width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true"><defs>
   <symbol id="w-H" viewBox="0 0 100 100">
@@ -390,16 +400,16 @@ function wCardSVG(c){
 }
 function wBackSVG(){
   if(wCache.has('back')) return wCache.get('back');
-  const s=`<svg viewBox="0 0 250 350" aria-hidden="true"><rect x="1.5" y="1.5" width="247" height="347" rx="17" fill="#fbf8f0" stroke="#cfc6b3" stroke-width="3"/>
-    <rect x="16" y="16" width="218" height="318" rx="10" fill="url(#wlattice)"/>
-    <rect x="16" y="16" width="218" height="318" rx="10" fill="none" stroke="#c9a24a" stroke-width="3"/>
-    <ellipse cx="125" cy="175" rx="50" ry="64" fill="#0f3a27" stroke="#c9a24a" stroke-width="3"/>
-    <use href="#w-E" x="99" y="149" width="52" height="52"/></svg>`;
+  const s=`<svg viewBox="0 0 250 437" preserveAspectRatio="none" aria-hidden="true"><rect x="1.5" y="1.5" width="247" height="434" rx="17" fill="#f4ecd8" stroke="#cfc6b3" stroke-width="3"/>
+    <rect x="14" y="14" width="222" height="409" rx="10" fill="url(#wlattice)"/>
+    <rect x="14" y="14" width="222" height="409" rx="10" fill="none" stroke="#c9a24a" stroke-width="3"/>
+    <ellipse cx="125" cy="218" rx="54" ry="76" fill="#0f3a27" stroke="#c9a24a" stroke-width="3"/>
+    <use href="#w-E" x="97" y="190" width="56" height="56"/></svg>`;
   wCache.set('back',s); return s;
 }
 function wCardHTML(c, cls='', attrs=''){
-  if(!c) return `<div class="card back ${cls}" ${attrs}>${wBackSVG()}</div>`;
-  return `<div class="card ${cls}" data-id="${c.id}" ${attrs} aria-label="${WS_NAME[c.s]} ${WR_NAME[c.r]}">${wCardSVG(c)}</div>`;
+  if(!c) return `<div class="card wk back ${cls}" ${attrs}>${wBackSVG()}</div>`;
+  return `<div class="card wk ${cls}" data-id="${c.id}" ${attrs} aria-label="${WS_NAME[c.s]} ${WR_NAME[c.r]}"><img src="${W_IMG}${c.s}${c.r}.jpg" alt="" draggable="false" decoding="async"><span class="ix" style="color:${WS_COL[c.s]}">${c.r}<svg viewBox="0 0 100 100"><use href="#w-${c.s}"/></svg></span></div>`;
 }
 function wText(c){ return `<span class="mini"><svg viewBox="0 0 100 100"><use href="#w-${c.s}"/></svg>${c.r}</span>`; }
 function wSuitIcon(s){ return `<span class="mini"><svg viewBox="0 0 100 100"><use href="#w-${s}"/></svg></span>`; }
@@ -755,7 +765,7 @@ function renderSeats(){
   const html = G.players.map((p,i)=>{
     if(i===0) return '';
     const n=p.hand.length, show=Math.min(n,5);
-    const fan=Array.from({length:show},(_,k)=>`<div class="card back" style="left:${k*13}px;transform:rotate(${(k-(show-1)/2)*6}deg);transform-origin:50% 110%">${wBackSVG()}</div>`).join('');
+    const fan=Array.from({length:show},(_,k)=>wCardHTML(null,'',`style="left:${k*13}px;transform:rotate(${(k-(show-1)/2)*6}deg);transform-origin:50% 110%"`)).join('');
     const active = G.phase==='play' && G.cur===i && G.trick.length<N();
     const role = G.mode==='g4' ? (teamOf(i)===0?'<span class="chip">Partner</span>':'<span class="chip red">Gegner</span>') : '';
     return `<div class="seat pos-${seatPos(i)} ${active?'active thinking':''}" data-p="${i}">
@@ -771,7 +781,7 @@ function renderSeats(){
 function renderCenter(){
   const tb=$('#talonbox');
   const ind=G.talon[0];
-  tb.innerHTML = `<div class="stack">${ind?wCardHTML(ind,'ind'):''}${G.talon.length>1?`<div class="card back">${wBackSVG()}</div>`:''}<span class="count">${G.talon.length}</span></div>
+  tb.innerHTML = `<div class="stack">${ind?wCardHTML(ind,'ind'):''}${G.talon.length>1?wCardHTML(null):''}<span class="count">${G.talon.length}</span></div>
     <div class="tl"><span>Trumpf</span><b>${wSuitIcon(G.trump)} ${WS_NAME[G.trump]}</b>${G.robbed?'<span>Sieben getauscht</span>':''}</div>`;
   const fresh = G.trick.length > UI.lastTrickLen;
   $('#trick').innerHTML = G.trick.map((x,k)=>{
@@ -816,6 +826,7 @@ function layoutHand(){
   const W=cards[0].getBoundingClientRect().width || 80, avail=hand.clientWidth-8, n=cards.length;
   const step = n>1 ? Math.min(W*1.04, (avail-W)/(n-1)) : 0;
   cards.forEach((c,i)=>{ c.style.marginLeft = i===0 ? '0' : `${step-W}px`; c.style.zIndex=i+1; });
+  hand.classList.toggle('tight', n>1 && step<W*0.8);
 }
 function renderHand(){
   const me=G.players[0], myTurn=G.phase==='play' && G.cur===0 && G.trick.length<N();
@@ -829,7 +840,7 @@ window.addEventListener('resize', ()=>{ if(G) layoutHand(); });
 function showStart(){
   const saved = G && !UI.preview && (G.phase==='play' || G.phase==='roundEnd');
   const demo=[{id:9001,s:'E',r:'A'},{id:9002,s:'L',r:'O'},{id:9003,s:'H',r:'K'},{id:9004,s:'S',r:'U'},{id:9005,s:'H',r:'10'}];
-  const fan=demo.map((c,i)=>`<div class="card" style="transform:rotate(${(i-2)*8}deg) translateY(${Math.abs(i-2)*5}px);margin-left:${i?'-20px':'0'}">${wCardSVG(c)}</div>`).join('');
+  const fan=demo.map((c,i)=>wCardHTML(c,'',`style="--w:58px;transform:rotate(${(i-2)*8}deg) translateY(${Math.abs(i-2)*5}px);margin-left:${i?'-18px':'0'}"`)).join('');
   openModal(`
     <div class="hero-cards">${fan}</div>
     <h1>Gaigel</h1>
@@ -881,6 +892,7 @@ function showRules(){
       <li><b>Melden</b>: König + Ober einer Farbe = 20, in Trumpf 40. Erst wenn die eigene Partei einen Stich hat, und nur wenn du am Zug bist.</li>
       <li><b>Trumpf-Sieben</b>: Wer sie hat und schon einen Stich (seiner Partei) besitzt, darf sie gegen die offene Trumpfkarte tauschen.</li>
       <li><b>Gewonnen</b> hat, wer zuerst 101 Augen erreicht – das wird automatisch angesagt. Fünf Siebener auf der Hand gewinnen sofort.${S.gigackel?' Hat die Gegenseite keinen Stich: <b>Gigackel</b>, das Spiel zählt doppelt.':''}</li>
+      <li><b>Kartenbilder</b>: Württembergisches Bild von C. L. Wüst, Frankfurt – Scan der Bibliothèque nationale de France (Gallica) über Wikimedia Commons, gemeinfrei (CC0).</li>
       <li><b>Zu viert</b> spielst du mit dem Gegenüber als Partner. Zu zweit und zu dritt spielt jeder für sich; erreicht zu dritt niemand 101, gewinnt der mit den meisten Augen.</li>
     </ul>
     <div class="actions"><button class="btn primary" type="button" data-m="close">Verstanden</button></div></div>`);

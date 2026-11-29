@@ -1,9 +1,9 @@
 // Offline-Cache für eine Spiel-App. VERSION und APP setzt build-ipad.py.
-const VERSION = '20261129-111750';
+const VERSION = '20261129-141627';
 const APP = 'binokel';
 const CACHE = APP + '-' + VERSION;
 const FONTS = 'spiele-fonts';
-const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
+const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png', "./wkarten/E10.jpg", "./wkarten/E7.jpg", "./wkarten/EA.jpg", "./wkarten/EK.jpg", "./wkarten/EO.jpg", "./wkarten/EU.jpg", "./wkarten/H10.jpg", "./wkarten/H7.jpg", "./wkarten/HA.jpg", "./wkarten/HK.jpg", "./wkarten/HO.jpg", "./wkarten/HU.jpg", "./wkarten/L10.jpg", "./wkarten/L7.jpg", "./wkarten/LA.jpg", "./wkarten/LK.jpg", "./wkarten/LO.jpg", "./wkarten/LU.jpg", "./wkarten/QUELLE.txt", "./wkarten/S10.jpg", "./wkarten/S7.jpg", "./wkarten/SA.jpg", "./wkarten/SK.jpg", "./wkarten/SO.jpg", "./wkarten/SU.jpg"];
 const OWN = new Set(ASSETS.map(a => new URL(a, self.registration.scope).href));
 
 self.addEventListener('install', e => {
