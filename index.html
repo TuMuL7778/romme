@@ -891,7 +891,7 @@ async function runAI(token){
     // dem Menschen Zeit zum Klopfen lassen
     if(G.phase==='draw' && sp>0 && knockOpen(0)){
       const t0=Date.now();
-      while(Date.now()-t0 < 2800 && knockOpen(0)){ await sleep(150); if(!alive()) return; }
+      while(Date.now()-t0 < 3800 && knockOpen(0)){ await sleep(150); if(!alive()) return; }
     }
     if(G.phase==='draw'){
       if(aiWantsDiscard(p)){

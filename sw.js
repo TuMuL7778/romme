@@ -1,8 +1,10 @@
-// Offline-Cache für Rommé. Bei jeder neuen Version VERSION erhöhen (macht build-ipad.py automatisch).
-const VERSION = '20261129-091723';
-const CACHE = 'romme-' + VERSION;
-const FONTS = 'romme-fonts';
+// Offline-Cache für eine Spiel-App. VERSION und APP setzt build-ipad.py.
+const VERSION = '20261129-095646';
+const APP = 'romme';
+const CACHE = APP + '-' + VERSION;
+const FONTS = 'spiele-fonts';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
+const OWN = new Set(ASSETS.map(a => new URL(a, self.registration.scope).href));
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
@@ -10,7 +12,7 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== CACHE && k !== FONTS).map(k => caches.delete(k))))
+      .then(keys => Promise.all(keys.filter(k => k.startsWith(APP + '-') && k !== CACHE).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -18,7 +20,8 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin === self.location.origin) {
+  const clean = url.origin + url.pathname;
+  if (OWN.has(clean)) {
     // zuerst aus dem Cache (läuft offline), im Hintergrund aktualisieren
     e.respondWith(caches.open(CACHE).then(async c => {
       const hit = await c.match(req, { ignoreSearch: true });
