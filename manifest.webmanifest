@@ -1,0 +1,17 @@
+{
+  "name": "Rommé",
+  "short_name": "Rommé",
+  "description": "Rommé gegen 2–4 Computergegner",
+  "lang": "de",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#062e1e",
+  "theme_color": "#062e1e",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
