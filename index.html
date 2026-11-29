@@ -100,6 +100,9 @@ button:focus-visible,.pile:focus-visible{outline:2px solid var(--brass);outline-
 #status .msg{font-size:.95rem}
 #status .open-meter{font-size:.82rem;font-weight:600;padding:3px 10px;border-radius:999px;background:rgba(0,0,0,.25);border:1px solid var(--panel-line);font-variant-numeric:tabular-nums}
 #status .open-meter.ok{color:var(--ok);border-color:rgba(143,214,168,.5)}
+.btn.knock{background:var(--brass);color:#22190a;padding:9px 20px;font-size:1rem;animation:knock 1s ease-in-out infinite}
+@keyframes knock{0%,100%{transform:translateY(0)}15%{transform:translateY(-3px)}30%{transform:translateY(0)}45%{transform:translateY(-3px)}60%{transform:translateY(0)}}
+.chip.knockchip{background:rgba(216,180,94,.22);color:var(--brass)}
 
 /* me */
 #me{display:flex;flex-direction:column;gap:8px;background:linear-gradient(to bottom,rgba(0,0,0,.0),rgba(0,0,0,.22));border-top:1px solid rgba(216,180,94,.18);margin-inline:calc(-1 * max(16px,env(safe-area-inset-left,0px)));padding-inline:max(16px,env(safe-area-inset-left,0px));padding-top:8px}
@@ -188,7 +191,7 @@ button:focus-visible,.pile:focus-visible{outline:2px solid var(--brass);outline-
   .opp{flex:1 1 28%;padding:6px 8px;gap:6px}
   .olast{display:none}
   .ometa{font-size:.7rem}
-  .oname .chip{display:none}
+  .oname .chip:not(.knockchip){display:none}
   .ofan{display:none}
   .avatar{width:30px;height:30px;font-size:.95rem}
   .brand small{display:none}
@@ -262,7 +265,7 @@ const DEFAULTS = {
   name:'Du', opponents:3, difficulty:'mittel',
   minOpen:40, singleRun:false, singleRunValue:30, pureRun:false,
   discardRule:'mustUse', layoffSameTurn:true,
-  jokerSwap:true, swapMustPlay:true, jokers:6,
+  jokerSwap:true, swapMustPlay:true, jokers:6, knock:true,
   handRommeDouble:true, goOutNoDiscard:false, notOpened100:false,
   endMode:'score500', indexStyle:'de', speed:'normal'
 };
@@ -423,7 +426,7 @@ function startRound(){
   G.players.forEach(p=>{ p.hand=[]; p.opened=false; p.last=''; });
   for(let k=0;k<13;k++) G.players.forEach(p=>p.hand.push(deck.pop()));
   G.discard = [deck.pop()];
-  G.stock = deck; G.melds = []; G.last = null;
+  G.stock = deck; G.melds = []; G.last = null; G.knock = null;
   sortHand(human(), UI.sortMode || 'suit');
   G.cur = (G.dealer+1) % G.players.length;
   closeModal();
@@ -453,7 +456,9 @@ function ensureStock(){
 function drawStock(){
   if(!ensureStock()){ endRound(null); return null; }
   const c = G.stock.pop(); cur().hand.push(c);
-  G.phase='play'; return c;
+  G.phase='play';
+  resolveKnock();
+  return c;
 }
 function discardBlock(p){
   if(!G.discard.length) return 'Der Ablagestapel ist leer.';
@@ -462,6 +467,7 @@ function discardBlock(p){
 }
 function drawDiscard(){
   const c = G.discard.pop(); cur().hand.push(c);
+  if(G.knock) G.knock.voided = true;   // der Spieler an der Reihe will die Karte selbst
   G.turn.fromDiscard = c.id; G.phase='play'; return c;
 }
 function removeFromHand(p, ids){ const set=new Set(ids); p.hand = p.hand.filter(c=>!set.has(c.id)); }
@@ -491,6 +497,7 @@ function tableBlock(pi){
 
 function endRound(winner){
   aiToken++;
+  G.knock = null;
   // eine evtl. offene, ungültige Auslage geht zurück auf die Hand
   G.players.forEach((p,pi)=>{ pendingOf(pi).forEach(m=>{ p.hand.push(...m.items.map(i=>i.c)); }); });
   G.melds = G.melds.filter(m=>!m.pending);
@@ -528,6 +535,7 @@ function hDraw(fromDiscard){
     if(fromDiscard){ const e=discardBlock(human()); if(e) return e; c=drawDiscard(); }
     else { c=drawStock(); if(!c) return null; }
     UI.newCard = c.id; UI.flipFrom = before;
+    if(UI.knockAnim){ const ka=UI.knockAnim; UI.knockAnim=null; setTimeout(()=>fly($('#discard'), document.querySelector(`.opp[data-p="${ka.to}"]`), ka.card, 1), 0); }
     return null;
   });
 }
@@ -537,6 +545,7 @@ function hUndoDraw(){
     if(t.fromDiscard==null || t.actions>0) return 'Das geht nur direkt nach dem Aufnehmen.';
     const c=p.hand.find(x=>x.id===t.fromDiscard);
     removeFromHand(p,[c.id]); G.discard.push(c); t.fromDiscard=null; G.phase='draw'; UI.newCard=null;
+    if(G.knock && G.knock.cardId===c.id) G.knock.voided=false;
     return null;
   });
 }
@@ -628,7 +637,50 @@ function doDiscard(pi, card){
   const p=G.players[pi];
   if(pendingOf(pi).length) confirmOpening(pi);
   removeFromHand(p,[card.id]); G.discard.push(card);
-  if(p.hand.length===0) endRound(pi); else nextTurn();
+  G.knock = null;
+  if(p.hand.length===0){ endRound(pi); return; }
+  if(S.knock && G.stock.length>=2){
+    const n=G.players.length, next=(pi+1)%n;
+    G.knock = {cardId:card.id, from:pi, next, intents:[], voided:false};
+    for(let j=0;j<n;j++){
+      if(j===pi || j===next) continue;
+      if((!G.players[j].human || window.__autoplay) && aiWantsKnock(G.players[j], card)) G.knock.intents.push(j);
+    }
+  }
+  nextTurn();
+}
+/* ---------- Klopfen ---------- */
+function knockOpen(pi){
+  const k=G && G.knock;
+  if(!S.knock || !k || k.voided || G.phase!=='draw') return false;
+  if(pi===G.cur || pi===k.from || k.intents.includes(pi)) return false;
+  if(S.discardRule==='afterOpen' && !G.players[pi].opened) return false;
+  if(G.stock.length<2) return false;
+  const top=G.discard[G.discard.length-1];
+  return !!top && top.id===k.cardId;
+}
+function resolveKnock(){
+  const k=G.knock; G.knock=null;
+  if(!k || k.voided || !k.intents.length || !G.stock.length) return null;
+  const top=G.discard[G.discard.length-1];
+  if(!top || top.id!==k.cardId) return null;
+  const n=G.players.length;
+  let w=null;
+  for(let d=1; d<n; d++){ const j=(G.cur+d)%n; if(k.intents.includes(j)){ w=j; break; } }
+  if(w==null) return null;
+  const p=G.players[w], c=G.discard.pop(), pen=G.stock.pop();
+  p.hand.push(c, pen);
+  p.last = `klopft: nimmt ${cardText(c)} + 1 Strafkarte`;
+  if(w===0) UI.knockCards = new Set([c.id, pen.id]);
+  toast(w===0 ? `Geklopft! Du bekommst ${cardText(c)} und eine Strafkarte.` : `${esc(p.name)} klopft und bekommt ${cardText(c)} plus eine Strafkarte.`);
+  UI.knockAnim = {to:w, card:c};
+  return w;
+}
+function hKnock(){
+  if(!G) return;
+  if(!knockOpen(0)){ toast('Klopfen geht gerade nicht.', true); return; }
+  G.knock.intents.push(0); saveGame(); render();
+  toast(`Du hast geklopft. Nimmt ${esc(cur().name)} die Karte nicht selbst, bekommst du sie – plus eine Strafkarte.`);
 }
 function hDiscard(id){
   if(!G || G.cur!==0) return;
@@ -636,7 +688,7 @@ function hDiscard(id){
   if(!card) return;
   const err=discardChecks(0, card);
   if(err){ toast(err,true); render(); return; }
-  UI.sel.clear(); UI.newCard=null;
+  UI.sel.clear(); UI.newCard=null; UI.knockCards=null;
   const from = document.querySelector(`#hand .card[data-id="${id}"]`);
   const fr = from ? from.getBoundingClientRect() : null;
   doDiscard(0, card);
@@ -784,6 +836,21 @@ function aiWantsDiscard(p){
   }
   return false;
 }
+/* Klopft der Computer auf eine fremde Abwurfkarte? (bekommt zusätzlich eine Strafkarte) */
+function aiWantsKnock(p, card){
+  if(S.discardRule==='afterOpen' && !p.opened) return false;
+  if(p.hand.length>18) return false;
+  if(S.difficulty==='leicht' && Math.random()<0.6) return false;
+  const hand2=[...p.hand, card];
+  if(!p.opened){
+    if(aiOpeningPlan(p.hand)) return false;
+    const plan=aiOpeningPlan(hand2);
+    return !!plan && plan.some(a=>a.items.some(i=>i.c.id===card.id));
+  }
+  if(card.j) return true;
+  const a=bestPartition(p.hand), b=bestPartition(hand2);
+  return b.list.some(c=>c.nat.some(x=>x.id===card.id)) && b.points-a.points >= 15;
+}
 function aiDiscardChoice(p){
   const t=G.turn;
   let pool=p.hand.filter(c=>c.id!==t.fromDiscard && !t.swapped.includes(c.id));
@@ -821,17 +888,29 @@ async function runAI(token){
   try{
     render();
     if(!await wait(750)) return;
+    // dem Menschen Zeit zum Klopfen lassen
+    if(G.phase==='draw' && sp>0 && knockOpen(0)){
+      const t0=Date.now();
+      while(Date.now()-t0 < 2800 && knockOpen(0)){ await sleep(150); if(!alive()) return; }
+    }
     if(G.phase==='draw'){
       if(aiWantsDiscard(p)){
         const top=G.discard[G.discard.length-1];
+        const knocked = G.knock && !G.knock.voided && G.knock.intents.length;
         await fly($('#discard'), oppEl(), top, sp);
         drawDiscard(); p.last=`nimmt ${cardText(top)} vom Ablagestapel`;
+        if(knocked) toast(`${esc(p.name)} nimmt die Karte selbst – das Klopfen zählt nicht.`);
       } else {
         await fly($('#stock'), oppEl(), null, sp);
         const c=drawStock(); if(!c) return;
         p.last='zieht vom Stapel';
       }
       render();
+      if(UI.knockAnim){
+        const ka=UI.knockAnim; UI.knockAnim=null;
+        await fly($('#discard'), ka.to===0 ? $('#hand') : document.querySelector(`.opp[data-p="${ka.to}"]`), ka.card, sp);
+        if(!alive()) return;
+      }
       if(!await wait(600)) return;
     }
     // Erstauslage
@@ -1081,7 +1160,7 @@ function renderOpponents(){
     return `<div class="opp ${active?'active thinking':''}" data-p="${i}">
       <div class="avatar" style="--pc:${p.color}">${esc(p.name[0])}</div>
       <div class="oinfo">
-        <div class="oname">${esc(p.name)} ${p.opened?'<span class="chip">ausgelegt</span>':''}</div>
+        <div class="oname">${esc(p.name)} ${p.opened?'<span class="chip">ausgelegt</span>':''}${G.knock && !G.knock.voided && G.knock.intents.includes(i)?'<span class="chip knockchip">klopft</span>':''}</div>
         <div class="ometa">${n} ${n===1?'Karte':'Karten'} · ${p.total} Strafpunkte</div>
         <div class="olast">${p.last||'&nbsp;'}</div>
       </div>
@@ -1123,8 +1202,20 @@ function renderStatus(){
   const el=$('#status'); const p=cur();
   let msg='', meter='';
   if(G.phase==='roundEnd'||G.phase==='gameOver') msg='Die Runde ist vorbei.';
-  else if(G.cur!==0) msg=`<b>${esc(p.name)}</b> ist am Zug …`;
-  else if(G.phase==='draw') msg = 'Du bist dran: Tippe auf den <b>Stapel</b> oder nimm die oberste Karte der <b>Ablage</b>.';
+  else if(G.cur!==0){
+    msg=`<b>${esc(p.name)}</b> ist am Zug …`;
+    const k=G.knock, top=G.discard[G.discard.length-1];
+    if(knockOpen(0)) meter = `<span class="msg">${esc(G.players[k.from].name)} hat ${cardText(top)} abgeworfen.</span><button class="btn knock" type="button" data-act="knock">Klopfen</button>`;
+    else if(k && !k.voided && k.intents.includes(0) && G.phase==='draw') meter = `<span class="open-meter ok">Du hast geklopft</span>`;
+  }
+  else if(G.phase==='draw'){
+    msg = 'Du bist dran: Tippe auf den <b>Stapel</b> oder nimm die oberste Karte der <b>Ablage</b>.';
+    const k=G.knock;
+    if(k && !k.voided && k.intents.length){
+      const names=k.intents.map(j=>`<b>${esc(G.players[j].name)}</b>`).join(' und ');
+      meter = `<span class="open-meter">${names} ${k.intents.length>1?'haben':'hat'} geklopft – nimmst du die Ablagekarte nicht, geht sie an ${k.intents.length>1?'den ersten davon':'ihn/sie'}.</span>`;
+    }
+  }
   else {
     const me=human();
     if(!me.opened){
@@ -1166,7 +1257,7 @@ function layoutHand(){
 }
 function renderHand(){
   const me=human();
-  $('#hand').innerHTML = me.hand.map(c=>cardHTML(c, `${UI.sel.has(c.id)?'sel':''} ${UI.newCard===c.id?'newc':''}`)).join('');
+  $('#hand').innerHTML = me.hand.map(c=>cardHTML(c, `${UI.sel.has(c.id)?'sel':''} ${UI.newCard===c.id || (UI.knockCards && UI.knockCards.has(c.id))?'newc':''}`)).join('');
   layoutHand();
   if(UI.flipFrom && UI.newCard!=null){
     const el=document.querySelector(`#hand .card[data-id="${UI.newCard}"]`);
@@ -1227,6 +1318,7 @@ $('#melds').addEventListener('click', e=>{
   if(meldEl){ hLayoff(+meldEl.dataset.mid, ids); return; }
   if(ids.length>=3) hMeld(ids);
 });
+$('#status').addEventListener('click', e=>{ if(e.target.closest('[data-act="knock"]')) hKnock(); });
 $('#mebar').addEventListener('click', e=>{
   const b=e.target.closest('button'); if(!b || !G) return;
   if(b.dataset.sort){ UI.sortMode=b.dataset.sort; sortHand(human(), b.dataset.sort); saveGame(); render(); return; }
@@ -1308,7 +1400,11 @@ window.addEventListener('pointerup', e=>{
   if(t.kind==='meld') return hMeld(d.ids);
 });
 window.addEventListener('pointercancel', ()=>{ const d=UI.drag; UI.drag=null; if(d&&d.ghost){ d.ghost.remove(); clearHover(); render(); } });
-document.addEventListener('keydown', e=>{ if(e.key==='Escape' && $('#modal').hidden && G){ UI.sel.clear(); render(); } });
+document.addEventListener('keydown', e=>{
+  if(!$('#modal').hidden || !G || e.target.closest('input,select,textarea')) return;
+  if(e.key==='Escape'){ UI.sel.clear(); render(); }
+  if((e.key==='k'||e.key==='K') && knockOpen(0)) hKnock();
+});
 
 /* =====================================================================
    Dialoge
@@ -1374,6 +1470,7 @@ function showStart(){
       <label class="field"><span>Anzahl Joker</span><select id="o-jokers">${[4,6].map(v=>`<option value="${v}" ${S.jokers===v?'selected':''}>${v} Joker</option>`).join('')}</select></label>
       ${optRow('o-jokerSwap','Joker austauschen','Liegt ein Joker aus, darfst du ihn gegen die echte Karte tauschen (nach deiner Erstauslage).')}
       ${optRow('o-swapMustPlay','Getauschter Joker muss sofort raus','Ein eingetauschter Joker muss im selben Zug wieder ausgelegt werden.')}
+      ${optRow('o-knock','Klopfen erlaubt','Du willst eine abgeworfene Karte, bist aber nicht dran? Klopfen! Nimmt der Spieler an der Reihe sie nicht selbst, bekommst du sie – plus eine Strafkarte vom Stapel.')}
     </div>
     <h3>Ausmachen & Wertung</h3>
     <div class="grid2">
@@ -1401,7 +1498,7 @@ function readOptions(){
   S.minOpen=+v('o-minOpen').value;
   S.singleRun=v('o-singleRun').checked;
   S.singleRunValue=Math.max(5, Math.min(60, +v('o-singleRunValue').value||30));
-  ['pureRun','layoffSameTurn','jokerSwap','swapMustPlay','handRommeDouble','goOutNoDiscard','notOpened100'].forEach(k=>S[k]=v('o-'+k).checked);
+  ['pureRun','layoffSameTurn','jokerSwap','swapMustPlay','knock','handRommeDouble','goOutNoDiscard','notOpened100'].forEach(k=>S[k]=v('o-'+k).checked);
   S.discardRule=v('o-discardRule').value;
   S.jokers=+v('o-jokers').value;
   S.indexStyle=v('o-indexStyle').dataset.value;
@@ -1425,6 +1522,7 @@ function showRules(){
       <li><b>Folge</b>: mindestens 3 aufeinanderfolgende Karten derselben Farbe. Das Ass liegt unten (A‑2‑3) oder oben (D‑K‑A), aber nicht ums Eck.</li>
       <li><b>Joker</b> ersetzen jede Karte. Jede neue Kombination braucht mindestens zwei echte Karten.</li>
       <li><b>Erstauslage</b>: Beim ersten Auslegen brauchst du mindestens ${S.minOpen} Punkte in einem Zug${S.singleRun?`, mit einer einzelnen Folge am Stück reichen ${S.singleRunValue}`:''}. Erst danach darfst du an fremde Kombinationen anlegen.</li>
+      ${S.knock?`<li><b>Klopfen</b>: Wirft jemand eine Karte ab, die du haben willst, obwohl du nicht an der Reihe bist, tippe auf „Klopfen“ (oder Taste K). Nimmt der Spieler, der jetzt dran ist, die Karte nicht selbst, bekommst du sie – und zusätzlich eine verdeckte Strafkarte vom Stapel. Klopfen mehrere, bekommt sie, wer in der Spielreihenfolge zuerst kommt.</li>`:''}
       <li><b>Kartenwerte</b>: 2–10 nach Augen, Bube/Dame/König 10, Ass 11 (in A‑2‑3 nur 1), Joker zählt wie die vertretene Karte – auf der Hand 20 Strafpunkte.</li>
       <li><b>Ausmachen</b>: Wer seine letzte Karte ${S.goOutNoDiscard?'auslegt, anlegt oder ':''}abwirft, gewinnt die Runde. Die anderen schreiben ihre Handkarten als Strafpunkte auf.${S.handRommeDouble?' Bei Hand-Rommé zählt alles doppelt.':''}</li>
       <li>Das Spiel endet ${({score300:'sobald jemand 300 Strafpunkte erreicht',score500:'sobald jemand 500 Strafpunkte erreicht',score1000:'sobald jemand 1000 Strafpunkte erreicht',rounds1:'nach einer Runde',rounds3:'nach 3 Runden',rounds5:'nach 5 Runden',rounds10:'nach 10 Runden'})[S.endMode]}. Es gewinnt, wer die wenigsten Strafpunkte hat.</li>
@@ -1439,7 +1537,7 @@ function showRules(){
     <ul>
       <li>Ablagekarte: ${({mustUse:'muss im selben Zug ausgelegt werden',afterOpen:'erst nach der Erstauslage',free:'ohne Bedingung'})[S.discardRule]}</li>
       <li>Reine Folge zur Erstauslage: ${on(S.pureRun)} · Anlegen im Zug der Erstauslage: ${on(S.layoffSameTurn)}</li>
-      <li>Joker tauschen: ${on(S.jokerSwap)} · muss sofort raus: ${on(S.swapMustPlay)} · 100 Punkte ohne Auslage: ${on(S.notOpened100)}</li>
+      <li>Joker tauschen: ${on(S.jokerSwap)} · muss sofort raus: ${on(S.swapMustPlay)} · Klopfen: ${on(S.knock)} · 100 Punkte ohne Auslage: ${on(S.notOpened100)}</li>
     </ul>
     <div class="actions"><button class="btn primary" type="button" data-m="close">Verstanden</button></div></div>`);
 }

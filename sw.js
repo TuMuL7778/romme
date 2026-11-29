@@ -1,5 +1,5 @@
 // Offline-Cache für Rommé. Bei jeder neuen Version VERSION erhöhen (macht build-ipad.py automatisch).
-const VERSION = '20261128-205224';
+const VERSION = '20261129-091723';
 const CACHE = 'romme-' + VERSION;
 const FONTS = 'romme-fonts';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
